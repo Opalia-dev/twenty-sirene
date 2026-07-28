@@ -1,0 +1,205 @@
+/**
+ * Client minimal de l'API Recherche d'Entreprises (DINUM / Etalab).
+ * Gratuite, sans authentification : https://recherche-entreprises.api.gouv.fr
+ *
+ * Partagé entre la complétion manuelle (route HTTP) et la complétion
+ * automatique (événement base de données sur siren/siret).
+ */
+
+const RECHERCHE_ENTREPRISES_URL = 'https://recherche-entreprises.api.gouv.fr/search';
+
+export type CompanyAddress = {
+  addressStreet1?: string | null;
+  addressStreet2?: string | null;
+  addressCity?: string | null;
+  addressPostcode?: string | null;
+  addressState?: string | null;
+  addressCountry?: string | null;
+};
+
+export type CompanyRecord = {
+  id: string;
+  name?: string | null;
+  siren?: string | null;
+  siret?: string | null;
+  codeNaf?: string | null;
+  libelleNaf?: string | null;
+  formeJuridique?: string | null;
+  trancheEffectif?: string | null;
+  dateCreationEntreprise?: string | null;
+  address?: CompanyAddress | null;
+};
+
+type Etablissement = {
+  siret?: string;
+  adresse?: string;
+  numero_voie?: string;
+  indice_repetition?: string;
+  type_voie?: string;
+  libelle_voie?: string;
+  complement_adresse?: string;
+  code_postal?: string;
+  libelle_commune?: string;
+};
+
+/**
+ * `adresse` est l'adresse complète (voie + code postal + commune). On
+ * reconstruit la seule voie pour ne pas dupliquer le code postal et la ville
+ * dans `addressStreet1`.
+ *
+ * Seul `siege` expose les champs de voie structurés ; les entrées de
+ * `matching_etablissements` n'ont que `adresse`, dont on retire alors le
+ * suffixe « <code postal> <commune> ».
+ */
+const buildStreet = (etablissement: Etablissement): string | null => {
+  const street = [
+    [etablissement.numero_voie, etablissement.indice_repetition].filter(Boolean).join(''),
+    etablissement.type_voie,
+    etablissement.libelle_voie,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+
+  if (street) {
+    return street;
+  }
+
+  const suffix = [etablissement.code_postal, etablissement.libelle_commune]
+    .filter(Boolean)
+    .join(' ');
+  const adresse = (etablissement.adresse ?? '').trim();
+
+  if (suffix && adresse.endsWith(suffix)) {
+    return adresse.slice(0, -suffix.length).trim() || null;
+  }
+
+  return adresse || null;
+};
+
+// NB: l'API ne renvoie que des *codes* (NAF, nature juridique, tranche
+// d'effectif), jamais leurs libellés. Le champ `libelleNaf` n'est donc pas
+// alimenté ici — il faudrait embarquer la nomenclature NAF de l'INSEE.
+type SearchResult = {
+  siren?: string;
+  nom_complet?: string;
+  nom_raison_sociale?: string;
+  activite_principale?: string;
+  nature_juridique?: string;
+  tranche_effectif_salarie?: string;
+  date_creation?: string;
+  siege?: Etablissement;
+  matching_etablissements?: Etablissement[];
+};
+
+export type CompletionOutcome =
+  | { success: false; error: string }
+  | { success: true; matchedName: string; siren?: string; updates: Record<string, unknown> };
+
+/** SIREN = 9 chiffres, SIRET = 14 chiffres. Les espaces sont tolérés à la saisie. */
+export const normalizeIdentifier = (value?: string | null): string | null => {
+  const digits = (value ?? '').replace(/\D/g, '');
+  return digits.length === 9 || digits.length === 14 ? digits : null;
+};
+
+/**
+ * Choisit l'identifiant de recherche le plus précis présent sur la fiche.
+ *
+ * Le SIRET l'emporte sur le SIREN dès lors qu'il en dérive (ses 9 premiers
+ * chiffres) : sans cette règle, la passe déclenchée par notre propre écriture
+ * du SIREN repartirait du siège et écraserait l'établissement saisi par
+ * l'utilisateur. Si le SIREN saisi contredit le SIRET, c'est que l'on change
+ * d'entreprise : le SIREN gagne et le SIRET sera recalculé.
+ */
+export const pickSearchIdentifier = (company: CompanyRecord): string | null => {
+  const siret = normalizeIdentifier(company.siret);
+  const siren = normalizeIdentifier(company.siren);
+
+  if (siret?.length === 14 && (!siren || siret.startsWith(siren))) {
+    return siret;
+  }
+
+  return siren ?? siret;
+};
+
+export const searchCompanies = async (query: string): Promise<SearchResult | null> => {
+  const url = `${RECHERCHE_ENTREPRISES_URL}?q=${encodeURIComponent(query)}&per_page=1`;
+  const response = await fetch(url, { headers: { accept: 'application/json' } });
+
+  if (!response.ok) {
+    throw new Error(`Appel API échoué (HTTP ${response.status}).`);
+  }
+
+  const data = await response.json();
+
+  return data?.results?.[0] ?? null;
+};
+
+/**
+ * Construit le patch à appliquer sur la fiche Company.
+ *
+ * `siren`/`siret` ne sont inclus que s'ils diffèrent des valeurs déjà en base :
+ * c'est ce qui empêche la complétion automatique de se redéclencher en boucle,
+ * puisque son trigger n'écoute que ces deux champs.
+ */
+export const buildCompanyUpdates = (
+  result: SearchResult,
+  company: CompanyRecord,
+  { preferSiret }: { preferSiret?: string | null } = {},
+): Record<string, unknown> => {
+  // Sur une recherche par SIRET, l'établissement visé n'est pas forcément le
+  // siège. Hors de ce cas, `matching_etablissements` contient des
+  // établissements arbitraires : on retombe donc toujours sur le siège.
+  const etablissement =
+    (preferSiret
+      ? result.matching_etablissements?.find((e) => e.siret === preferSiret)
+      : undefined) ??
+    result.siege ??
+    {};
+
+  const updates: Record<string, unknown> = {
+    sirenLastSyncAt: new Date().toISOString(),
+  };
+
+  // On n'écrit que ce que l'API renvoie réellement : une valeur absente ne doit
+  // jamais effacer une donnée déjà saisie dans le CRM.
+  const setIfPresent = (field: string, value: string | null | undefined) => {
+    if (value !== null && value !== undefined && value !== '') {
+      updates[field] = value;
+    }
+  };
+
+  setIfPresent('codeNaf', result.activite_principale);
+  setIfPresent('formeJuridique', result.nature_juridique);
+  setIfPresent('trancheEffectif', result.tranche_effectif_salarie);
+  setIfPresent(
+    'dateCreationEntreprise',
+    result.date_creation ? new Date(result.date_creation).toISOString() : null,
+  );
+
+  if (result.siren && result.siren !== company.siren) {
+    updates.siren = result.siren;
+  }
+
+  if (etablissement.siret && etablissement.siret !== company.siret) {
+    updates.siret = etablissement.siret;
+  }
+
+  // Complète l'adresse standard uniquement si elle est vide
+  const street = buildStreet(etablissement);
+  if (!company.address?.addressStreet1 && street) {
+    updates.address = {
+      ...(company.address ?? {}),
+      addressStreet1: street,
+      addressStreet2: etablissement.complement_adresse ?? company.address?.addressStreet2 ?? null,
+      addressCity: etablissement.libelle_commune ?? null,
+      addressPostcode: etablissement.code_postal ?? null,
+      addressCountry: 'France',
+    };
+  }
+
+  return updates;
+};
+
+export const getMatchedName = (result: SearchResult, company: CompanyRecord): string =>
+  result.nom_complet ?? result.nom_raison_sociale ?? company.name ?? '';

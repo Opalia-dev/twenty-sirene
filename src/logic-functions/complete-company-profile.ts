@@ -1,76 +1,87 @@
-import { defineLogicFunction } from 'twenty-sdk/define';
+import { defineLogicFunction, HTTPMethod, type RoutePayload } from 'twenty-sdk/define';
+import { RestApiClient } from 'twenty-client-sdk/rest';
+
+import {
+  COMPLETE_COMPANY_PROFILE_LOGIC_FUNCTION_UNIVERSAL_IDENTIFIER,
+  COMPLETE_COMPANY_PROFILE_ROUTE,
+} from 'src/constants/universal-identifiers';
+import {
+  buildCompanyUpdates,
+  getMatchedName,
+  pickSearchIdentifier,
+  searchCompanies,
+  type CompanyRecord,
+} from 'src/utils/recherche-entreprises';
+
+type CompleteCompanyProfileBody = {
+  companyId?: string;
+};
 
 /**
- * Complète une fiche Company avec les données officielles issues de
- * l'API Recherche d'Entreprises (https://recherche-entreprises.api.gouv.fr),
- * gratuite et sans authentification, gérée par la DINUM / Etalab.
+ * Complétion manuelle d'une fiche Company via l'API Recherche d'Entreprises.
  *
- * Déclenchement : manuel (bouton dans la fiche via un Front Component,
- * ou action de Workflow) plutôt qu'automatique à chaque modification,
- * pour éviter d'écraser des données par surprise.
- *
- * Entrée attendue : companyId (record à compléter).
- * Le nom utilisé pour la recherche est le champ "name" de la fiche.
+ * Déclenchée par le bouton du panneau latéral. La recherche se fait sur le
+ * SIREN/SIRET déjà saisi s'il y en a un, sinon sur la dénomination.
  */
 export default defineLogicFunction({
+  universalIdentifier: COMPLETE_COMPANY_PROFILE_LOGIC_FUNCTION_UNIVERSAL_IDENTIFIER,
   name: 'completeCompanyProfile',
-  label: "Compléter le profil entreprise (API gouv.fr)",
   description:
-    "Recherche l'entreprise par sa dénomination sur recherche-entreprises.api.gouv.fr et met à jour SIREN, SIRET, NAF, forme juridique, effectif et adresse.",
+    "Recherche l'entreprise sur recherche-entreprises.api.gouv.fr et met à jour SIREN, SIRET, NAF, forme juridique, effectif et adresse.",
+  httpRouteTriggerSettings: {
+    path: COMPLETE_COMPANY_PROFILE_ROUTE,
+    httpMethod: HTTPMethod.POST,
+    isAuthRequired: true,
+  },
 
-  handler: async ({ input, api }: { input: { companyId: string }; api: any }) => {
-    const { companyId } = input;
+  handler: async (event: RoutePayload<CompleteCompanyProfileBody>) => {
+    const companyId = event.body?.companyId;
 
-    const company = await api.company.findById(companyId);
+    if (!companyId) {
+      return { success: false, error: "Paramètre 'companyId' manquant." };
+    }
+
+    const client = new RestApiClient();
+
+    const companyResponse = await client.get<{ data?: { company?: CompanyRecord } }>(
+      `/rest/companies/${companyId}`,
+    );
+    const company = companyResponse?.data?.company;
+
     if (!company) {
       return { success: false, error: `Company ${companyId} introuvable.` };
     }
 
-    const query = encodeURIComponent(company.name ?? '');
+    const identifier = pickSearchIdentifier(company);
+    const query = identifier ?? company.name?.trim() ?? '';
+
     if (!query) {
-      return { success: false, error: "Le champ 'name' de la fiche est vide, impossible de rechercher." };
+      return {
+        success: false,
+        error: "Ni SIREN/SIRET ni dénomination renseignés, impossible de rechercher.",
+      };
     }
 
-    const url = `https://recherche-entreprises.api.gouv.fr/search?q=${query}&per_page=1`;
-    const response = await fetch(url, { headers: { accept: 'application/json' } });
-
-    if (!response.ok) {
-      return { success: false, error: `Appel API échoué (HTTP ${response.status}).` };
+    let result;
+    try {
+      result = await searchCompanies(query);
+    } catch (error) {
+      return { success: false, error: (error as Error).message };
     }
-
-    const data = await response.json();
-    const result = data?.results?.[0];
 
     if (!result) {
       return { success: false, error: 'Aucune entreprise correspondante trouvée.' };
     }
 
-    const siege = result.siege ?? {};
+    const updates = buildCompanyUpdates(result, company, {
+      preferSiret: identifier?.length === 14 ? identifier : null,
+    });
 
-    const updates: Record<string, unknown> = {
-      siren: result.siren ?? null,
-      siret: siege.siret ?? null,
-      codeNaf: result.activite_principale ?? null,
-      libelleNaf: result.libelle_activite_principale ?? null,
-      formeJuridique: result.nature_juridique ?? null,
-      trancheEffectif: result.tranche_effectif_salarie ?? null,
-      dateCreationEntreprise: result.date_creation ?? null,
-      sirenLastSyncAt: new Date().toISOString(),
-    };
-
-    // Complète aussi l'adresse standard du siège si elle est vide
-    if (!company.addressStreet1 && siege.adresse) {
-      updates.addressStreet1 = siege.adresse;
-      updates.addressCity = siege.libelle_commune ?? undefined;
-      updates.addressPostcode = siege.code_postal ?? undefined;
-      updates.addressCountry = 'France';
-    }
-
-    await api.company.update(companyId, updates);
+    await client.patch(`/rest/companies/${companyId}`, updates);
 
     return {
       success: true,
-      matchedName: result.nom_complet ?? result.nom_raison_sociale ?? company.name,
+      matchedName: getMatchedName(result, company),
       siren: result.siren,
     };
   },

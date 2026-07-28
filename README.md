@@ -1,34 +1,48 @@
-# My Twenty App
+# French Data Gouv API
 
-Describe your app in one or two sentences.
+Enrichit vos fiches **Company** avec les données publiques du répertoire officiel des entreprises françaises. Aucune clé d'API, aucun compte, aucun coût.
 
-## Features
+## Fonctionnement
 
-List the top things your app does, for example:
+**Automatique** — saisissez un **SIREN** (9 chiffres) ou un **SIRET** (14 chiffres) sur une fiche : le reste se complète dans la foulée. Si vous indiquez un SIRET d'établissement, c'est cet établissement qui sert de référence, pas le siège.
 
-- Feature one
-- Feature two
-- Feature three
+**Manuel** — sélectionnez une entreprise, ouvrez le menu de commandes (`⌘K`) et lancez **« Compléter via SIRENE »**. La recherche part de l'identifiant s'il est renseigné, de la dénomination sinon.
 
-## Getting started
+Une valeur absente de l'API n'écrase jamais une donnée déjà saisie, et l'adresse n'est renseignée que si elle est vide.
 
-Setup instructions live in [SETUP.md](SETUP.md).
+## Champs renseignés sur Company
 
-## Publishing
+| Champ                     | Source                            |
+| ------------------------- | --------------------------------- |
+| SIREN                     | `siren`                           |
+| SIRET (siège)             | `siege.siret`                     |
+| Code NAF/APE              | `activite_principale`             |
+| Forme juridique           | `nature_juridique` — code INSEE   |
+| Tranche effectif salarié  | `tranche_effectif_salarie` — code INSEE |
+| Date de création (RCS)    | `date_creation`                   |
+| Adresse du siège          | `siege` — si le champ est vide    |
+| Dernière synchro SIRENE   | horodatage local                  |
 
-The `Publish` workflow (`.github/workflows/publish.yml`) publishes the app to npm with provenance using [npm trusted publishing](https://docs.npmjs.com/trusted-publishers). To publish:
+L'API ne renvoie que des **codes** INSEE, jamais leurs libellés : la forme juridique s'affiche donc `5599` et non « SA à conseil d'administration ». Le champ **Activité principale** (libellé NAF) reste vide pour la même raison — l'alimenter demanderait d'embarquer la nomenclature NAF de l'INSEE.
 
-1. On npmjs.com register this repository as a trusted publisher of your package, pointing at the `publish.yml` workflow.
-2. Bump the version in `package.json`, then push a version tag (e.g. `git tag v1.0.0 && git push --tags`) or run the workflow manually from the Actions tab.
+## Source des données
 
-Publishing with provenance is also how you prove ownership when claiming your app in a Twenty marketplace.
+[API Recherche d'Entreprises](https://api.gouv.fr/les-api/api-recherche-entreprises) — service public opéré par la **DINUM**, adossé au répertoire SIRENE de l'INSEE et aux données du RNE. Les informations sont celles publiées par l'administration : elles peuvent différer de ce que déclare l'entreprise.
 
-## Changelog
+- Endpoint : `https://recherche-entreprises.api.gouv.fr`
+- Licence : [Licence Ouverte / Etalab 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)
+- Ni authentification ni quota commercial ; l'API applique une limite de débit publique.
 
-Notable changes are documented in [CHANGELOG.md](CHANGELOG.md).
+## Développement
 
-## Learn more
+Instructions d'installation dans [SETUP.md](SETUP.md). Les changements notables sont dans [CHANGELOG.md](CHANGELOG.md).
 
-- [Twenty Apps documentation](https://docs.twenty.com/developers/extend/apps/getting-started/quick-start)
-- [twenty-sdk CLI reference](https://www.npmjs.com/package/twenty-sdk)
-- [Discord](https://discord.gg/cx5n4Jzs57)
+Le workflow `Publish` (`.github/workflows/publish.yml`) publie l'app sur npm avec provenance via [npm trusted publishing](https://docs.npmjs.com/trusted-publishers) :
+
+1. Sur npmjs.com, déclarez ce dépôt comme trusted publisher du package, en pointant sur le workflow `publish.yml`.
+2. Incrémentez la version dans `package.json`, puis poussez un tag (`git tag v1.0.0 && git push --tags`) ou lancez le workflow manuellement.
+
+## En savoir plus
+
+- [Documentation Twenty Apps](https://docs.twenty.com/developers/extend/apps/getting-started/quick-start)
+- [Référence CLI twenty-sdk](https://www.npmjs.com/package/twenty-sdk)
