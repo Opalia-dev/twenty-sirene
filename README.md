@@ -32,7 +32,14 @@ L'API ne renvoie que des **codes** INSEE, jamais leurs libellés : la forme juri
 
 Les dirigeants personnes physiques sont créés dans **People** et rattachés à l'entreprise, avec leur nom, prénom et qualité (`Directeur Général`, `Administrateur`…) en intitulé de poste. Les noms, renvoyés en majuscules par l'API, sont remis en casse de nom propre.
 
-Les personnes déjà rattachées ne sont jamais modifiées : seules les manquantes sont créées, comparées sur nom + prénom. Les dirigeants « personne morale » (souvent des commissaires aux comptes) sont ignorés — ce sont des sociétés, pas des contacts. Un plafond de 25 créations par entreprise évite qu'une seule fiche n'inonde le CRM.
+**Une personne déjà présente dans le CRM n'est jamais recréée.** La recherche d'homonymes porte sur tout le carnet d'adresses, pas seulement sur les contacts de l'entreprise en cours, et compare nom + prénom sans tenir compte de la casse :
+
+- personne inconnue → elle est créée et rattachée ;
+- personne connue mais sans entreprise → elle est rattachée à celle-ci, et sa qualité renseigne l'intitulé de poste s'il était vide ;
+- personne déjà rattachée à une entreprise → laissée intacte, on ne déplace pas un contact existant ;
+- plusieurs homonymes → aucun n'est touché, le cas est remonté dans `dirigeantsAmbiguous`.
+
+Les dirigeants « personne morale » (souvent des commissaires aux comptes) sont ignorés — ce sont des sociétés, pas des contacts. Un plafond de 25 créations par entreprise évite qu'une seule fiche n'inonde le CRM.
 
 L'API ne fournit **ni email ni téléphone**, pour les dirigeants comme pour l'entreprise : ces champs restent à votre charge.
 

@@ -66,7 +66,9 @@ export default defineLogicFunction({
       identifier,
       updatedFieldNames: Object.keys(updates),
       dirigeantsCreated: dirigeants?.created ?? 0,
+      dirigeantsLinked: dirigeants?.linked ?? 0,
       dirigeantsSkipped: dirigeants?.skipped ?? 0,
+      dirigeantsAmbiguous: dirigeants?.ambiguous ?? [],
       dirigeantsErrors: dirigeants?.errors ?? [],
       dirigeantsDeferred: dirigeants === null,
     };

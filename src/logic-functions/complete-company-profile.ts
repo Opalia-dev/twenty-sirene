@@ -93,7 +93,9 @@ export default defineLogicFunction({
       matchedName: getMatchedName(result, company),
       siren: result.siren,
       dirigeantsCreated: dirigeants?.created ?? 0,
+      dirigeantsLinked: dirigeants?.linked ?? 0,
       dirigeantsSkipped: dirigeants?.skipped ?? 0,
+      dirigeantsAmbiguous: dirigeants?.ambiguous ?? [],
       dirigeantsErrors: dirigeants?.errors ?? [],
       dirigeantsDeferred: dirigeants === null,
     };
