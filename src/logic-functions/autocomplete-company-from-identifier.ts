@@ -6,8 +6,10 @@ import {
   buildCompanyUpdates,
   pickSearchIdentifier,
   searchCompanies,
+  willTriggerFollowUpPass,
   type CompanyRecord,
 } from 'src/utils/recherche-entreprises';
+import { syncDirigeants } from 'src/utils/sync-dirigeants';
 
 /**
  * Complète automatiquement la fiche dès qu'un SIREN ou un SIRET est saisi
@@ -50,12 +52,23 @@ export default defineLogicFunction({
       preferSiret: identifier.length === 14 ? identifier : null,
     });
 
-    await new RestApiClient().patch(`/rest/companies/${companyId}`, updates);
+    const client = new RestApiClient();
+    await client.patch(`/rest/companies/${companyId}`, updates);
+
+    // Une passe qui réécrit siren/siret en déclenche une autre : on laisse
+    // celle-ci s'occuper des dirigeants, pour ne les créer qu'une fois.
+    const dirigeants = willTriggerFollowUpPass(updates)
+      ? null
+      : await syncDirigeants(client, companyId, result.dirigeants);
 
     return {
       success: true,
       identifier,
       updatedFieldNames: Object.keys(updates),
+      dirigeantsCreated: dirigeants?.created ?? 0,
+      dirigeantsSkipped: dirigeants?.skipped ?? 0,
+      dirigeantsErrors: dirigeants?.errors ?? [],
+      dirigeantsDeferred: dirigeants === null,
     };
   },
 });

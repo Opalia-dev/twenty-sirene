@@ -6,6 +6,8 @@
  * automatique (événement base de données sur siren/siret).
  */
 
+import { effectifCodeToEmployees, eurosToAmountMicros } from 'src/utils/insee-codes';
+
 const RECHERCHE_ENTREPRISES_URL = 'https://recherche-entreprises.api.gouv.fr/search';
 
 export type CompanyAddress = {
@@ -25,9 +27,22 @@ export type CompanyRecord = {
   codeNaf?: string | null;
   libelleNaf?: string | null;
   formeJuridique?: string | null;
-  trancheEffectif?: string | null;
   dateCreationEntreprise?: string | null;
+  employees?: number | null;
+  annualRevenue?: { amountMicros?: string | null; currencyCode?: string | null } | null;
   address?: CompanyAddress | null;
+};
+
+export type Dirigeant = {
+  nom?: string;
+  prenoms?: string;
+  denomination?: string;
+  siren?: string;
+  qualite?: string;
+  annee_de_naissance?: string;
+  date_de_naissance?: string;
+  nationalite?: string | null;
+  type_dirigeant?: 'personne physique' | 'personne morale' | string;
 };
 
 type Etablissement = {
@@ -80,7 +95,7 @@ const buildStreet = (etablissement: Etablissement): string | null => {
 // NB: l'API ne renvoie que des *codes* (NAF, nature juridique, tranche
 // d'effectif), jamais leurs libellés. Le champ `libelleNaf` n'est donc pas
 // alimenté ici — il faudrait embarquer la nomenclature NAF de l'INSEE.
-type SearchResult = {
+export type SearchResult = {
   siren?: string;
   nom_complet?: string;
   nom_raison_sociale?: string;
@@ -90,11 +105,24 @@ type SearchResult = {
   date_creation?: string;
   siege?: Etablissement;
   matching_etablissements?: Etablissement[];
+  dirigeants?: Dirigeant[];
+  /** Exercices comptables indexés par année : `{ "2024": { ca, resultat_net } }`. */
+  finances?: Record<string, { ca?: number | null; resultat_net?: number | null }>;
 };
 
-export type CompletionOutcome =
-  | { success: false; error: string }
-  | { success: true; matchedName: string; siren?: string; updates: Record<string, unknown> };
+/** Chiffre d'affaires de l'exercice le plus récent publié. */
+const getLatestChiffreAffaires = (result: SearchResult): number | null => {
+  const years = Object.keys(result.finances ?? {}).sort();
+  const latest = years[years.length - 1];
+
+  if (!latest) {
+    return null;
+  }
+
+  const ca = result.finances?.[latest]?.ca;
+
+  return typeof ca === 'number' && ca > 0 ? ca : null;
+};
 
 /** SIREN = 9 chiffres, SIRET = 14 chiffres. Les espaces sont tolérés à la saisie. */
 export const normalizeIdentifier = (value?: string | null): string | null => {
@@ -171,11 +199,24 @@ export const buildCompanyUpdates = (
 
   setIfPresent('codeNaf', result.activite_principale);
   setIfPresent('formeJuridique', result.nature_juridique);
-  setIfPresent('trancheEffectif', result.tranche_effectif_salarie);
   setIfPresent(
     'dateCreationEntreprise',
     result.date_creation ? new Date(result.date_creation).toISOString() : null,
   );
+
+  // `employees` et `annualRevenue` sont des champs commerciaux que l'équipe
+  // renseigne souvent à la main, avec plus de précision que la source publique
+  // (l'INSEE ne donne qu'une tranche, et le CA est celui du dernier exercice
+  // publié). On ne les alimente donc que s'ils sont vides, comme l'adresse.
+  const employees = effectifCodeToEmployees(result.tranche_effectif_salarie);
+  if (employees !== null && (company.employees === null || company.employees === undefined)) {
+    updates.employees = employees;
+  }
+
+  const amountMicros = eurosToAmountMicros(getLatestChiffreAffaires(result));
+  if (amountMicros !== null && !company.annualRevenue?.amountMicros) {
+    updates.annualRevenue = { amountMicros, currencyCode: 'EUR' };
+  }
 
   if (result.siren && result.siren !== company.siren) {
     updates.siren = result.siren;
@@ -200,6 +241,18 @@ export const buildCompanyUpdates = (
 
   return updates;
 };
+
+/**
+ * Écrire `siren` ou `siret` relance le déclencheur `company.updated`, qui
+ * n'écoute que ces deux champs : une seconde passe suivra donc cette écriture.
+ *
+ * On s'en sert pour ne synchroniser les dirigeants que sur la passe terminale.
+ * Sans cela, les deux passes tournent en parallèle et créent chacune les mêmes
+ * personnes, la déduplication de la seconde s'exécutant avant que la première
+ * n'ait commité ses créations.
+ */
+export const willTriggerFollowUpPass = (updates: Record<string, unknown>): boolean =>
+  'siren' in updates || 'siret' in updates;
 
 export const getMatchedName = (result: SearchResult, company: CompanyRecord): string =>
   result.nom_complet ?? result.nom_raison_sociale ?? company.name ?? '';

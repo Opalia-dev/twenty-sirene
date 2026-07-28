@@ -10,8 +10,10 @@ import {
   getMatchedName,
   pickSearchIdentifier,
   searchCompanies,
+  willTriggerFollowUpPass,
   type CompanyRecord,
 } from 'src/utils/recherche-entreprises';
+import { syncDirigeants } from 'src/utils/sync-dirigeants';
 
 type CompleteCompanyProfileBody = {
   companyId?: string;
@@ -79,10 +81,21 @@ export default defineLogicFunction({
 
     await client.patch(`/rest/companies/${companyId}`, updates);
 
+    // Même règle que la complétion automatique : si ce patch réécrit
+    // siren/siret, le déclencheur `company.updated` prend le relais et
+    // synchronise les dirigeants. Sinon on s'en charge ici.
+    const dirigeants = willTriggerFollowUpPass(updates)
+      ? null
+      : await syncDirigeants(client, companyId, result.dirigeants);
+
     return {
       success: true,
       matchedName: getMatchedName(result, company),
       siren: result.siren,
+      dirigeantsCreated: dirigeants?.created ?? 0,
+      dirigeantsSkipped: dirigeants?.skipped ?? 0,
+      dirigeantsErrors: dirigeants?.errors ?? [],
+      dirigeantsDeferred: dirigeants === null,
     };
   },
 });

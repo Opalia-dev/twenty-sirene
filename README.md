@@ -12,18 +12,29 @@ Une valeur absente de l'API n'écrase jamais une donnée déjà saisie, et l'adr
 
 ## Champs renseignés sur Company
 
-| Champ                     | Source                            |
-| ------------------------- | --------------------------------- |
-| SIREN                     | `siren`                           |
-| SIRET (siège)             | `siege.siret`                     |
-| Code NAF/APE              | `activite_principale`             |
-| Forme juridique           | `nature_juridique` — code INSEE   |
-| Tranche effectif salarié  | `tranche_effectif_salarie` — code INSEE |
-| Date de création (RCS)    | `date_creation`                   |
-| Adresse du siège          | `siege` — si le champ est vide    |
-| Dernière synchro SIRENE   | horodatage local                  |
+| Champ                   | Source                                  |
+| ----------------------- | --------------------------------------- |
+| SIREN                   | `siren`                                 |
+| SIRET (siège)           | `siege.siret`                           |
+| Code NAF/APE            | `activite_principale`                   |
+| Forme juridique         | `nature_juridique` — code INSEE         |
+| Date de création (RCS)  | `date_creation`                         |
+| Employees               | `tranche_effectif_salarie` — borne basse de la tranche, si vide |
+| Annual Revenue          | `finances` — CA du dernier exercice publié, si vide |
+| Adresse du siège        | `siege` — si le champ est vide          |
+| Dernière synchro SIRENE | horodatage local                        |
+
+L'effectif et le chiffre d'affaires alimentent les champs standard **Employees** et **Annual Revenue**. L'INSEE ne publiant que des tranches, `employees` reçoit la borne basse (code `42` → `1000`, pour « 1 000 à 1 999 salariés »). Ces deux champs, souvent renseignés à la main avec plus de précision, ne sont écrits que s'ils sont vides.
 
 L'API ne renvoie que des **codes** INSEE, jamais leurs libellés : la forme juridique s'affiche donc `5599` et non « SA à conseil d'administration ». Le champ **Activité principale** (libellé NAF) reste vide pour la même raison — l'alimenter demanderait d'embarquer la nomenclature NAF de l'INSEE.
+
+## Dirigeants
+
+Les dirigeants personnes physiques sont créés dans **People** et rattachés à l'entreprise, avec leur nom, prénom et qualité (`Directeur Général`, `Administrateur`…) en intitulé de poste. Les noms, renvoyés en majuscules par l'API, sont remis en casse de nom propre.
+
+Les personnes déjà rattachées ne sont jamais modifiées : seules les manquantes sont créées, comparées sur nom + prénom. Les dirigeants « personne morale » (souvent des commissaires aux comptes) sont ignorés — ce sont des sociétés, pas des contacts. Un plafond de 25 créations par entreprise évite qu'une seule fiche n'inonde le CRM.
+
+L'API ne fournit **ni email ni téléphone**, pour les dirigeants comme pour l'entreprise : ces champs restent à votre charge.
 
 ## Source des données
 
