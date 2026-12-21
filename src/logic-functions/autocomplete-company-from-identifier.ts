@@ -32,7 +32,7 @@ export default defineLogicFunction({
   },
 
   handler: async (event: DatabaseEventPayload<ObjectRecordUpdateEvent<CompanyRecord>>) => {
-    const { after } = event.properties;
+    const { before, after } = event.properties;
     const companyId = event.recordId;
 
     const identifier = pickSearchIdentifier(after ?? { id: companyId });
@@ -48,8 +48,12 @@ export default defineLogicFunction({
     }
 
     const company: CompanyRecord = after ?? { id: companyId };
+    const previousIdentifier = before ? pickSearchIdentifier(before) : null;
     const updates = buildCompanyUpdates(result, company, {
       preferSiret: identifier.length === 14 ? identifier : null,
+      // Comparaison sur le SIREN : changer d'établissement n'est pas changer d'entreprise.
+      companyChanged:
+        previousIdentifier !== null && previousIdentifier.slice(0, 9) !== identifier.slice(0, 9),
     });
 
     const client = new RestApiClient();
