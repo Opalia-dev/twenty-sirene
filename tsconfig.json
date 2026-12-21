@@ -2,7 +2,7 @@
   "compileOnSave": false,
   "compilerOptions": {
     "sourceMap": true,
-    "declaration": true,
+    "declaration": false,
     "outDir": "./dist",
     "rootDir": ".",
     "jsx": "react-jsx",
@@ -33,10 +33,5 @@
     "**/*.test.ts",
     "**/*.spec.ts",
     "**/*.integration-test.ts"
-  ],
-  "references": [
-    {
-      "path": "./tsconfig.spec.json"
-    }
   ]
 }

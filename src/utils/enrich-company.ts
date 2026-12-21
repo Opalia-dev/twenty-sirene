@@ -1,0 +1,96 @@
+import { RestApiClient } from 'twenty-client-sdk/rest';
+
+import {
+  buildCompanyUpdates,
+  normalizeIdentifier,
+  pickSearchIdentifier,
+  searchCompanies,
+  searchCompanyByExactName,
+  willTriggerFollowUpPass,
+  type CompanyRecord,
+} from 'src/utils/recherche-entreprises';
+import { syncDirigeants } from 'src/utils/sync-dirigeants';
+
+const isForeign = (company: CompanyRecord): boolean => {
+  const country = company.address?.addressCountry?.trim().toLowerCase();
+
+  return Boolean(country) && country !== 'france' && country !== 'fr';
+};
+
+/** Un SIRET qui ne dérive pas du SIREN vient de l'entreprise précédente. */
+const hasChangedCompany = (company: CompanyRecord): boolean => {
+  const siren = normalizeIdentifier(company.siren)?.slice(0, 9);
+  const siret = normalizeIdentifier(company.siret);
+
+  return Boolean(siren && siret && !siret.startsWith(siren));
+};
+
+/**
+ * Traitement commun aux deux workflows livrés avec l'app.
+ *
+ * Écrire le SIREN/SIRET trouvé déclenche le workflow de mise à jour, qui se
+ * charge alors des dirigeants : ils ne sont ainsi créés qu'une fois.
+ */
+export const enrichCompany = async (
+  companyId: string | undefined,
+  { allowNameSearch }: { allowNameSearch: boolean },
+) => {
+  if (!companyId) {
+    return { success: false, reason: "Paramètre 'companyId' manquant." };
+  }
+
+  const client = new RestApiClient();
+  const response = await client.get<{ data?: { company?: CompanyRecord } }>(
+    `/rest/companies/${companyId}`,
+  );
+  const company = response?.data?.company;
+
+  if (!company) {
+    return { success: false, reason: `Company ${companyId} introuvable.` };
+  }
+
+  const identifier = pickSearchIdentifier(company);
+  const name = company.name?.trim();
+  const hasInvalidIdentifier =
+    !identifier && Boolean(company.siren?.trim() || company.siret?.trim());
+
+  if (hasInvalidIdentifier) {
+    return { success: false, reason: 'SIREN/SIRET invalide (9 ou 14 chiffres attendus).' };
+  }
+
+  if (!identifier && (!allowNameSearch || !name || isForeign(company))) {
+    return { success: false, reason: 'Ni identifiant ni nom exploitable, ou entreprise étrangère.' };
+  }
+
+  const result = identifier
+    ? await searchCompanies(identifier)
+    : await searchCompanyByExactName(name ?? '');
+
+  if (!result) {
+    return { success: false, reason: 'Aucune correspondance sûre trouvée.' };
+  }
+
+  const updates = buildCompanyUpdates(result, company, {
+    preferSiret: identifier?.length === 14 ? identifier : null,
+    companyChanged: hasChangedCompany(company),
+  });
+
+  await client.patch(`/rest/companies/${companyId}`, updates);
+
+  const dirigeants = willTriggerFollowUpPass(updates)
+    ? null
+    : await syncDirigeants(client, companyId, result.dirigeants);
+
+  return {
+    success: true,
+    matchedBy: identifier ? 'identifier' : 'name',
+    siren: result.siren,
+    updatedFieldNames: Object.keys(updates),
+    dirigeantsCreated: dirigeants?.created ?? 0,
+    dirigeantsLinked: dirigeants?.linked ?? 0,
+    dirigeantsSkipped: dirigeants?.skipped ?? 0,
+    dirigeantsAmbiguous: dirigeants?.ambiguous ?? [],
+    dirigeantsErrors: dirigeants?.errors ?? [],
+    dirigeantsDeferred: dirigeants === null,
+  };
+};

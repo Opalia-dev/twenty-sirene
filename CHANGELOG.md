@@ -2,6 +2,12 @@
 
 All notable changes to this application are documented in this file.
 
+## 0.3.0
+
+- Les automatisations sont livrées sous forme de workflows visibles dans Twenty, avec leur historique d'exécutions. Elles remplacent les déclencheurs internes.
+- Twenty 2.53.0 ou plus est requis.
+- Passage au SDK 2.53.0 et au nouveau CLI (`yarn twenty app publish` au lieu de `yarn twenty app:publish`).
+
 ## 0.2.0
 
 - Enrichissement dès la création d'une entreprise, par SIREN/SIRET ou par correspondance exacte et unique sur le nom.

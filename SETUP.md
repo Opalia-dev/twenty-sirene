@@ -1,44 +1,30 @@
 # Setup
 
-Follow these steps to get your app running locally.
+## Prérequis
 
-## Prerequisites
-
-- Node.js (version specified in `.nvmrc`)
+- Node.js (version indiquée dans `.nvmrc`)
 - Yarn 4
-- Docker (to run the local Twenty server)
+- Un Twenty de test en 2.53.0 ou plus ([guide du serveur local](https://docs.twenty.com/developers/extend/apps/getting-started/local-server))
 
-## Steps
+## Développer
 
-1. Install dependencies:
+```bash
+yarn install
+yarn twenty auth login --url https://mon-twenty-de-test --name dev
+yarn twenty app apply --create --remote dev
+yarn twenty app dev --remote dev
+```
 
-   ```bash
-   yarn install
-   ```
+## Vérifier
 
-2. Start the local Twenty server:
+- `yarn lint` : analyse du code
+- `yarn typecheck` : typage
+- `yarn test:unit` : tests unitaires
+- `yarn test` : tests d'intégration. Ils installent puis **désinstallent** l'app, données comprises : à réserver à un espace jetable, défini par `TWENTY_API_URL` et `TWENTY_API_KEY`.
 
-   ```bash
-   yarn twenty docker:start
-   ```
+## Livrer chez un client
 
-   Check the server status at any time with `yarn twenty docker:status`.
-
-3. Start the development server and sync your app:
-
-   ```bash
-   yarn twenty dev
-   ```
-
-4. Open [http://localhost:2020](http://localhost:2020) and log in with the default development credentials: `tim@apple.dev` / `tim@apple.dev`.
-
-## Verifying your setup
-
-- `yarn lint` - Lint the project with oxlint
-- `yarn typecheck` - Type-check the project
-- `yarn test:unit` - Run unit tests
-- `yarn test` - Run integration tests
-
-## Troubleshooting
-
-See the [troubleshooting guide](https://docs.twenty.com/developers/extend/apps/getting-started/troubleshooting) or ask on [Discord](https://discord.gg/cx5n4Jzs57).
+```bash
+yarn twenty app publish --private --remote client
+yarn twenty app install --remote client
+```
