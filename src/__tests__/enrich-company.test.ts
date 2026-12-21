@@ -35,7 +35,7 @@ afterEach(() => {
 describe('enrichCompany', () => {
   it('complète par le nom et laisse les dirigeants à la passe suivante', async () => {
     givenCompany({ name: 'Opalia' });
-    expect(await enrichCompany('c', { allowNameSearch: true })).toMatchObject({
+    expect(await enrichCompany('c', { nameSearch: 'exact' })).toMatchObject({
       matchedBy: 'name',
       dirigeantsDeferred: true,
     });
@@ -46,18 +46,18 @@ describe('enrichCompany', () => {
   });
 
   it.each([
-    ['recherche par nom non autorisée', { name: 'Opalia' }, false],
-    ['identifiant invalide', { name: 'Opalia', siren: '12' }, true],
-    ['entreprise étrangère', { name: 'Opalia', address: { addressCountry: 'Belgium' } }, true],
-  ])("n'écrit rien : %s", async (_label, company, allowNameSearch) => {
+    ['recherche par nom non autorisée', { name: 'Opalia' }, 'none' as const],
+    ['identifiant invalide', { name: 'Opalia', siren: '12' }, 'exact' as const],
+    ['entreprise étrangère', { name: 'Opalia', address: { addressCountry: 'Belgium' } }, 'exact' as const],
+  ])("n'écrit rien : %s", async (_label, company, nameSearch) => {
     givenCompany(company);
-    expect(await enrichCompany('c', { allowNameSearch })).toMatchObject({ success: false });
+    expect(await enrichCompany('c', { nameSearch })).toMatchObject({ success: false });
     expect(patch).not.toHaveBeenCalled();
   });
 
   it("s'arrête à la seconde passe, sans réécrire SIREN ni SIRET", async () => {
     givenCompany({ siren: '111111111', siret: '11111111100011', opcoAssocie: 'AKTO' });
-    expect(await enrichCompany('c', { allowNameSearch: false })).toMatchObject({
+    expect(await enrichCompany('c', { nameSearch: 'none' })).toMatchObject({
       dirigeantsDeferred: false,
     });
     const updates = patch.mock.lastCall?.[1];
@@ -78,12 +78,12 @@ describe('enrichCompany', () => {
     );
 
     givenCompany({ siren: '111111111' });
-    await enrichCompany('c', { allowNameSearch: false });
+    await enrichCompany('c', { nameSearch: 'none' });
     expect(patch.mock.lastCall?.[1]).not.toHaveProperty('employees');
     expect(patch.mock.lastCall?.[1]).not.toHaveProperty('annualRevenue');
 
     givenCompany({ siren: '111111111', employees: null, annualRevenue: null });
-    await enrichCompany('c', { allowNameSearch: false });
+    await enrichCompany('c', { nameSearch: 'none' });
     expect(patch.mock.lastCall?.[1]).toMatchObject({
       employees: 10,
       annualRevenue: { amountMicros: '1000000000' },
@@ -93,12 +93,12 @@ describe('enrichCompany', () => {
   it("remonte la réponse de Twenty quand l'écriture échoue", async () => {
     givenCompany({ siren: '111111111' });
     patch.mockRejectedValueOnce(Object.assign(new Error('status 400'), { body: { m: 'cause' } }));
-    await expect(enrichCompany('c', { allowNameSearch: false })).rejects.toThrow('cause');
+    await expect(enrichCompany('c', { nameSearch: 'none' })).rejects.toThrow('cause');
   });
 
   it("recalcule l'OPCO quand le SIREN saisi contredit l'ancien SIRET", async () => {
     givenCompany({ siren: '111111111', siret: '22222222200022', opcoAssocie: 'AKTO' });
-    await enrichCompany('c', { allowNameSearch: false });
+    await enrichCompany('c', { nameSearch: 'none' });
     expect(patch.mock.lastCall?.[1]).toMatchObject({ opcoAssocie: 'ATLAS' });
   });
 });

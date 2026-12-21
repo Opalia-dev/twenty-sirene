@@ -1,77 +1,111 @@
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar, useSelectedRecordIds } from 'twenty-sdk/front-component';
 import { RestApiClient } from 'twenty-client-sdk/rest';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   COMPLETE_COMPANY_PROFILE_ROUTE,
   COMPLETE_PROFILE_FRONT_COMPONENT_UNIVERSAL_IDENTIFIER,
 } from 'src/constants/universal-identifiers';
+import {
+  completeCompanies,
+  type CompletionFailure,
+  type CompletionResult,
+} from 'src/utils/complete-companies';
 
-type CompleteProfileResult = {
-  success: boolean;
-  matchedName?: string;
-  siren?: string;
-  error?: string;
-};
+const callComplete = (companyId: string, isBulk: boolean) =>
+  new RestApiClient().post<CompletionResult>(`/s${COMPLETE_COMPANY_PROFILE_ROUTE}`, {
+    companyId,
+    isBulk,
+  });
 
 /**
- * Bouton affiché dans le panneau latéral d'une fiche Company (via le
- * command menu item associé). Déclenche manuellement la complétion via
- * l'API Recherche d'Entreprises.
+ * Panneau de la commande « Compléter via SIRENE », pour une ou plusieurs
+ * fiches Company. La boucle tourne dans ce panneau : le fermer l'interrompt.
  */
 const CompleteProfileButton = () => {
   const selectedRecordIds = useSelectedRecordIds();
-  const companyId = selectedRecordIds.length === 1 ? selectedRecordIds[0] : null;
+  const count = selectedRecordIds.length;
 
-  const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
-  const [message, setMessage] = useState<string>('');
+  const [isRunning, setIsRunning] = useState(false);
+  const [message, setMessage] = useState('');
+  const [failures, setFailures] = useState<CompletionFailure[]>([]);
+  const shouldStopRef = useRef(false);
 
-  const handleClick = async () => {
-    if (!companyId) {
-      setStatus('error');
-      setMessage('Sélectionnez une seule entreprise.');
-      return;
-    }
+  const handleStart = async () => {
+    // Copie figée : la sélection peut changer pendant le traitement.
+    const companyIds = [...selectedRecordIds];
+    const isBulk = companyIds.length > 1;
+    let matched = '';
 
-    setStatus('loading');
+    shouldStopRef.current = false;
+    setIsRunning(true);
+    setFailures([]);
+    setMessage(isBulk ? `0 / ${companyIds.length}` : 'Recherche en cours…');
 
-    try {
-      const result = await new RestApiClient().post<CompleteProfileResult>(
-        `/s${COMPLETE_COMPANY_PROFILE_ROUTE}`,
-        { companyId },
-      );
+    const result = await completeCompanies(companyIds, {
+      complete: async (companyId) => {
+        const response = await callComplete(companyId, isBulk);
+        matched = `${response.matchedName} (SIREN ${response.siren})`;
 
-      if (result.success) {
-        setStatus('done');
-        setMessage(`Complété : ${result.matchedName} (SIREN ${result.siren})`);
-        await enqueueSnackbar({ message: 'Fiche complétée via SIRENE.', variant: 'success' });
-      } else {
-        setStatus('error');
-        setMessage(result.error ?? 'Échec de la complétion.');
-      }
-    } catch {
-      setStatus('error');
-      setMessage("Erreur d'appel à l'API.");
-    }
+        return response;
+      },
+      onProgress: (done) => {
+        if (isBulk) {
+          setMessage(`${done} / ${companyIds.length}`);
+        }
+      },
+      shouldStop: () => shouldStopRef.current,
+    });
+
+    const processed = result.succeeded + result.failures.length;
+    const summary = isBulk
+      ? `${result.succeeded} complétée(s), ${result.failures.length} non complétée(s), ${companyIds.length - processed} non traitée(s).`
+      : result.succeeded === 1
+        ? `Complété : ${matched}`
+        : 'Fiche non complétée.';
+
+    setMessage(summary);
+    setFailures(result.failures);
+    setIsRunning(false);
+
+    await enqueueSnackbar({
+      message: summary,
+      variant: result.failures.length === 0 ? 'success' : 'warning',
+    });
   };
 
   return (
     <div style={{ padding: '8px 0' }}>
-      <button onClick={handleClick} disabled={status === 'loading' || !companyId}>
-        {status === 'loading' ? 'Recherche en cours…' : 'Compléter via SIRENE'}
+      <button onClick={handleStart} disabled={isRunning || count === 0}>
+        {count > 1 ? `Compléter ${count} entreprises via SIRENE` : 'Compléter via SIRENE'}
       </button>
-      {message && (
-        <div
-          style={{
-            fontSize: 12,
-            marginTop: 4,
-            color: status === 'error' ? '#c0392b' : '#2e7d32',
+      {isRunning && count > 1 && (
+        <button
+          onClick={() => {
+            shouldStopRef.current = true;
           }}
         >
-          {message}
+          Arrêter
+        </button>
+      )}
+      {count === 0 && (
+        <div style={{ fontSize: 12, marginTop: 4 }}>
+          Cochez les entreprises une à une ou page par page : « Tout sélectionner » n’est pas pris en
+          charge.
         </div>
       )}
+      {count > 1 && (
+        <div style={{ fontSize: 12, marginTop: 4 }}>
+          Gardez ce panneau ouvert. Sans SIREN ni SIRET, seul un nom exact et unique est retenu.
+        </div>
+      )}
+      {message && <div style={{ fontSize: 12, marginTop: 4 }}>{message}</div>}
+      {failures.map(({ companyId, reason }) => (
+        <div key={companyId} style={{ fontSize: 12, marginTop: 4, color: '#c0392b' }}>
+          {count > 1 && <a href={`/object/company/${companyId}`}>Ouvrir la fiche</a>} {reason}
+        </div>
+      ))}
     </div>
   );
 };
@@ -79,6 +113,6 @@ const CompleteProfileButton = () => {
 export default defineFrontComponent({
   universalIdentifier: COMPLETE_PROFILE_FRONT_COMPONENT_UNIVERSAL_IDENTIFIER,
   name: 'complete-profile-button',
-  description: "Bouton de complétion d'une fiche Company via l'API Recherche d'Entreprises",
+  description: "Complétion d'une ou plusieurs fiches Company via l'API Recherche d'Entreprises",
   component: CompleteProfileButton,
 });

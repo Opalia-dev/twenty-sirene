@@ -8,7 +8,7 @@ Enrichit vos fiches **Company** avec les données publiques du répertoire offic
 
 **À la création** — une nouvelle entreprise est complétée à partir de son SIREN/SIRET s'il est saisi, sinon de son nom. Dans ce second cas, elle ne l'est que si **une seule** entreprise française active porte exactement ce nom ; en cas d'homonymes, la fiche reste intacte.
 
-**Manuel** — sélectionnez une entreprise, ouvrez le menu de commandes (`⌘K`) et lancez **« Compléter via SIRENE »**. La recherche part de l'identifiant s'il est renseigné, de la dénomination sinon.
+**Manuel** — sélectionnez une ou plusieurs entreprises, ouvrez le menu de commandes (`⌘K`) et lancez **« Compléter via SIRENE »**. La recherche part de l'identifiant s'il est renseigné, de la dénomination sinon. Avec plusieurs fiches, elles sont traitées une par une tant que le panneau reste ouvert, et une fiche sans identifiant n'est complétée que sur un nom exact et unique.
 
 Les deux automatismes sont des workflows Twenty, installés et activés avec l'app :
 
