@@ -2,6 +2,11 @@
 
 All notable changes to this application are documented in this file.
 
+## 0.5.1
+
+- Nouveau logo.
+- Liens vers le dépôt GitHub public et son suivi des anomalies.
+
 ## 0.5.0
 
 - L'app s'appelle désormais « SIRENE pour Twenty ».

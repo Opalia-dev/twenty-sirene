@@ -1,7 +1,14 @@
 {
   "name": "twenty-app-siren",
-  "version": "0.5.0",
+  "version": "0.5.1",
+  "description": "Enrichit les entreprises françaises dans Twenty CRM avec les données SIRENE : SIREN, SIRET, NAF, adresse, effectif, OPCO.",
   "license": "MIT",
+  "author": "Opalia <contact@opalia.dev> (https://opalia.dev)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Opalia-dev/twenty-app-siren.git"
+  },
+  "bugs": "https://github.com/Opalia-dev/twenty-app-siren/issues",
   "engines": {
     "node": "^24.5.0",
     "npm": "please-use-yarn",
