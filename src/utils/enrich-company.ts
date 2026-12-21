@@ -2,6 +2,7 @@ import { RestApiClient } from 'twenty-client-sdk/rest';
 
 import {
   buildCompanyUpdates,
+  getMatchedName,
   normalizeIdentifier,
   pickSearchIdentifier,
   searchCompanies,
@@ -26,14 +27,22 @@ const hasChangedCompany = (company: CompanyRecord): boolean => {
 };
 
 /**
- * Traitement commun aux deux workflows livrés avec l'app.
+ * Recherche par nom, quand la fiche n'a pas d'identifiant :
+ * - `none` : jamais ;
+ * - `exact` : seulement si une seule entreprise active porte exactement ce nom ;
+ * - `best` : premier résultat, réservé au cas où l'utilisateur voit le nom trouvé.
+ */
+export type NameSearch = 'none' | 'exact' | 'best';
+
+/**
+ * Traitement commun aux workflows et à la commande « Compléter via SIRENE ».
  *
  * Écrire le SIREN/SIRET trouvé déclenche le workflow de mise à jour, qui se
  * charge alors des dirigeants : ils ne sont ainsi créés qu'une fois.
  */
 export const enrichCompany = async (
   companyId: string | undefined,
-  { allowNameSearch }: { allowNameSearch: boolean },
+  { nameSearch }: { nameSearch: NameSearch },
 ) => {
   if (!companyId) {
     return { success: false, reason: "Paramètre 'companyId' manquant." };
@@ -58,13 +67,14 @@ export const enrichCompany = async (
     return { success: false, reason: 'SIREN/SIRET invalide (9 ou 14 chiffres attendus).' };
   }
 
-  if (!identifier && (!allowNameSearch || !name || isForeign(company))) {
+  if (!identifier && (nameSearch === 'none' || !name || isForeign(company))) {
     return { success: false, reason: 'Ni identifiant ni nom exploitable, ou entreprise étrangère.' };
   }
 
-  const result = identifier
-    ? await searchCompanies(identifier)
-    : await searchCompanyByExactName(name ?? '');
+  const result =
+    identifier || nameSearch === 'best'
+      ? await searchCompanies(identifier ?? name ?? '')
+      : await searchCompanyByExactName(name ?? '');
 
   if (!result) {
     return { success: false, reason: 'Aucune correspondance sûre trouvée.' };
@@ -92,6 +102,7 @@ export const enrichCompany = async (
   return {
     success: true,
     matchedBy: identifier ? 'identifier' : 'name',
+    matchedName: getMatchedName(result, company),
     siren: result.siren,
     updatedFieldNames: Object.keys(updates),
     dirigeantsCreated: dirigeants?.created ?? 0,

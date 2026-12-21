@@ -20,5 +20,5 @@ export default defineLogicFunction({
     inputSchema: [{ type: 'object', properties: { companyId: { type: 'string' } } }],
   },
   handler: (params: { companyId?: string }) =>
-    enrichCompany(params.companyId, { allowNameSearch: false }),
+    enrichCompany(params.companyId, { nameSearch: 'none' }),
 });

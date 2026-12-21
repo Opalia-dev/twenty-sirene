@@ -2,6 +2,12 @@
 
 All notable changes to this application are documented in this file.
 
+## 0.4.0
+
+- « Compléter via SIRENE » traite plusieurs entreprises sélectionnées, une par une, avec progression, arrêt et liste des échecs.
+- En lot, une fiche sans SIREN ni SIRET n'est complétée que si une seule entreprise active porte exactement son nom.
+- Un SIREN ou SIRET mal formé est signalé, au lieu d'être ignoré au profit d'une recherche par nom.
+
 ## 0.3.1
 
 - Les champs absents de l'espace de travail (`employees` sur les Twenty récents) ne sont plus écrits : ils faisaient échouer toute la mise à jour.
