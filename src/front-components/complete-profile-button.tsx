@@ -9,7 +9,7 @@ import {
 } from 'src/constants/universal-identifiers';
 import {
   completeCompanies,
-  type CompletionFailure,
+  type CompletionIssue,
   type CompletionResult,
 } from 'src/utils/complete-companies';
 
@@ -29,7 +29,7 @@ const CompleteProfileButton = () => {
 
   const [isRunning, setIsRunning] = useState(false);
   const [message, setMessage] = useState('');
-  const [failures, setFailures] = useState<CompletionFailure[]>([]);
+  const [issues, setIssues] = useState<CompletionIssue[]>([]);
   const shouldStopRef = useRef(false);
 
   const handleStart = async () => {
@@ -40,7 +40,7 @@ const CompleteProfileButton = () => {
 
     shouldStopRef.current = false;
     setIsRunning(true);
-    setFailures([]);
+    setIssues([]);
     setMessage(isBulk ? `0 / ${companyIds.length}` : 'Recherche en cours…');
 
     const result = await completeCompanies(companyIds, {
@@ -60,18 +60,18 @@ const CompleteProfileButton = () => {
 
     const processed = result.succeeded + result.failures.length;
     const summary = isBulk
-      ? `${result.succeeded} complétée(s), ${result.failures.length} non complétée(s), ${companyIds.length - processed} non traitée(s).`
+      ? `${result.succeeded} complétée(s), ${result.warnings.length} à vérifier, ${result.failures.length} non complétée(s), ${companyIds.length - processed} non traitée(s).`
       : result.succeeded === 1
         ? `Complété : ${matched}`
         : 'Fiche non complétée.';
 
     setMessage(summary);
-    setFailures(result.failures);
+    setIssues([...result.failures, ...result.warnings]);
     setIsRunning(false);
 
     await enqueueSnackbar({
       message: summary,
-      variant: result.failures.length === 0 ? 'success' : 'warning',
+      variant: result.failures.length + result.warnings.length === 0 ? 'success' : 'warning',
     });
   };
 
@@ -101,7 +101,7 @@ const CompleteProfileButton = () => {
         </div>
       )}
       {message && <div style={{ fontSize: 12, marginTop: 4 }}>{message}</div>}
-      {failures.map(({ companyId, reason }) => (
+      {issues.map(({ companyId, reason }) => (
         <div key={companyId} style={{ fontSize: 12, marginTop: 4, color: '#c0392b' }}>
           {count > 1 && <a href={`/object/company/${companyId}`}>Ouvrir la fiche</a>} {reason}
         </div>

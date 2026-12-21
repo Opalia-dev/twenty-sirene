@@ -1,8 +1,10 @@
 import { RestApiClient } from 'twenty-client-sdk/rest';
 
+import { isLikelySameName } from 'src/utils/company-name-matching';
 import {
   buildCompanyUpdates,
   getMatchedName,
+  getOfficialNames,
   normalizeIdentifier,
   pickSearchIdentifier,
   searchCompanies,
@@ -50,7 +52,8 @@ export const enrichCompany = async (
 
   const client = new RestApiClient();
   const response = await client.get<{ data?: { company?: CompanyRecord } }>(
-    `/rest/companies/${companyId}`,
+    // `depth=0` : le rôle de l'app ne donne accès qu'à Company et People.
+    `/rest/companies/${companyId}?depth=0`,
   );
   const company = response?.data?.company;
 
@@ -85,8 +88,16 @@ export const enrichCompany = async (
     companyChanged: hasChangedCompany(company),
   });
 
+  // Un identifiant valide peut appartenir à une autre société : on complète la
+  // fiche, mais on la signale et on n'y rattache aucun dirigeant.
+  const hasNameMismatch = Boolean(name) && !isLikelySameName(name, getOfficialNames(result));
+  updates.nomSirene = getMatchedName(result, company);
+  updates.nomAVerifier = hasNameMismatch;
+
+  const shouldSyncDirigeants = process.env.CREATE_DIRIGEANTS === 'true' && !hasNameMismatch;
+
   try {
-    await client.patch(`/rest/companies/${companyId}`, updates);
+    await client.patch(`/rest/companies/${companyId}?depth=0`, updates);
   } catch (error) {
     // Le message du client ne donne que le code HTTP : la cause est dans `body`.
     const { message, body } = error as Error & { body?: unknown };
@@ -95,21 +106,24 @@ export const enrichCompany = async (
     );
   }
 
-  const dirigeants = willTriggerFollowUpPass(updates)
-    ? null
-    : await syncDirigeants(client, companyId, result.dirigeants);
+  const isDeferred = shouldSyncDirigeants && willTriggerFollowUpPass(updates);
+  const dirigeants =
+    shouldSyncDirigeants && !isDeferred
+      ? await syncDirigeants(client, companyId, result.dirigeants)
+      : null;
 
   return {
     success: true,
     matchedBy: identifier ? 'identifier' : 'name',
     matchedName: getMatchedName(result, company),
     siren: result.siren,
+    hasNameMismatch,
     updatedFieldNames: Object.keys(updates),
     dirigeantsCreated: dirigeants?.created ?? 0,
     dirigeantsLinked: dirigeants?.linked ?? 0,
     dirigeantsSkipped: dirigeants?.skipped ?? 0,
     dirigeantsAmbiguous: dirigeants?.ambiguous ?? [],
     dirigeantsErrors: dirigeants?.errors ?? [],
-    dirigeantsDeferred: dirigeants === null,
+    dirigeantsDeferred: isDeferred,
   };
 };

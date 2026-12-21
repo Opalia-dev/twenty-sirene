@@ -97,7 +97,7 @@ const findExistingPeople = async (
   if (safeNames.length > 0) {
     const filter = `name.lastName[in]:[${safeNames.map(encodeURIComponent).join(',')}]`;
     const response = await client.get<{ data?: { people?: PersonRecord[] } }>(
-      `/rest/people?filter=${filter}&limit=${EXISTING_PEOPLE_LOOKUP_LIMIT}`,
+      `/rest/people?depth=0&filter=${filter}&limit=${EXISTING_PEOPLE_LOOKUP_LIMIT}`,
     );
     found.push(...(response?.data?.people ?? []));
   }
@@ -105,7 +105,7 @@ const findExistingPeople = async (
   // Les noms contenant une virgule ou un crochet sont interrogés un à un.
   for (const name of unsafeNames) {
     const response = await client.get<{ data?: { people?: PersonRecord[] } }>(
-      `/rest/people?filter=name.lastName[ilike]:${encodeURIComponent(name)}&limit=${EXISTING_PEOPLE_LOOKUP_LIMIT}`,
+      `/rest/people?depth=0&filter=name.lastName[ilike]:${encodeURIComponent(name)}&limit=${EXISTING_PEOPLE_LOOKUP_LIMIT}`,
     );
     found.push(...(response?.data?.people ?? []));
   }
@@ -171,7 +171,7 @@ export const syncDirigeants = async (
       try {
         // La qualité n'est posée que sur un intitulé vide : on complète le
         // rattachement sans écraser un poste déjà renseigné.
-        await client.patch(`/rest/people/${existing.id}`, {
+        await client.patch(`/rest/people/${existing.id}?depth=0`, {
           companyId,
           ...(candidate.jobTitle && !existing.jobTitle?.trim()
             ? { jobTitle: candidate.jobTitle }
@@ -193,7 +193,7 @@ export const syncDirigeants = async (
     }
 
     try {
-      await client.post('/rest/people', {
+      await client.post('/rest/people?depth=0', {
         name: { firstName: candidate.firstName, lastName: candidate.lastName },
         jobTitle: candidate.jobTitle ?? undefined,
         companyId,

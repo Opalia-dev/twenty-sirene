@@ -2,10 +2,11 @@ export type CompletionResult = {
   success: boolean;
   matchedName?: string;
   siren?: string;
+  hasNameMismatch?: boolean;
   reason?: string;
 };
 
-export type CompletionFailure = { companyId: string; reason: string };
+export type CompletionIssue = { companyId: string; reason: string };
 
 type CompleteCompaniesOptions = {
   complete: (companyId: string) => Promise<CompletionResult>;
@@ -19,9 +20,10 @@ type CompleteCompaniesOptions = {
 export const completeCompanies = async (
   companyIds: string[],
   { complete, onProgress, shouldStop, pauseMs = 1000 }: CompleteCompaniesOptions,
-): Promise<{ succeeded: number; failures: CompletionFailure[] }> => {
+): Promise<{ succeeded: number; failures: CompletionIssue[]; warnings: CompletionIssue[] }> => {
   let succeeded = 0;
-  const failures: CompletionFailure[] = [];
+  const failures: CompletionIssue[] = [];
+  const warnings: CompletionIssue[] = [];
 
   for (const [index, companyId] of companyIds.entries()) {
     if (shouldStop()) {
@@ -33,6 +35,10 @@ export const completeCompanies = async (
 
       if (result.success) {
         succeeded += 1;
+
+        if (result.hasNameMismatch) {
+          warnings.push({ companyId, reason: `Nom à vérifier : ${result.matchedName}` });
+        }
       } else {
         failures.push({ companyId, reason: result.reason ?? 'Échec sans précision.' });
       }
@@ -47,5 +53,5 @@ export const completeCompanies = async (
     }
   }
 
-  return { succeeded, failures };
+  return { succeeded, failures, warnings };
 };

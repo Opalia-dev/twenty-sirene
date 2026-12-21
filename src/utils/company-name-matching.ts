@@ -59,3 +59,60 @@ export const pickExactNameMatch = <T extends NamedCompany>(
 
   return matches.length === 1 ? matches[0] : null;
 };
+
+/** Mots trop courants pour rapprocher deux noms d'entreprise. */
+const GENERIC_WORDS = new Set([
+  'association',
+  'agence',
+  'centre',
+  'conseil',
+  'ecole',
+  'entreprise',
+  'entreprises',
+  'formation',
+  'formations',
+  'france',
+  'francaise',
+  'groupe',
+  'nord',
+  'services',
+  'societe',
+]);
+
+const significantWords = (value?: string | null): string[] =>
+  (value ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length > 2 && !LEGAL_FORMS.has(word) && !GENERIC_WORDS.has(word));
+
+/**
+ * Rapprochement volontairement souple : il sert à signaler un SIREN qui
+ * appartient à une tout autre société, pas à exiger le même nom. Un nom
+ * commercial sans rapport avec le nom officiel sera signalé à tort.
+ */
+export const isLikelySameName = (
+  name: string | null | undefined,
+  officialNames: (string | null | undefined)[],
+): boolean => {
+  const compactName = normalizeCompanyName(name);
+
+  return officialNames.some((officialName) => {
+    const compactOfficialName = normalizeCompanyName(officialName);
+
+    if (!compactName || !compactOfficialName) {
+      return false;
+    }
+
+    const officialWords = significantWords(officialName);
+
+    return (
+      compactName === compactOfficialName ||
+      significantWords(name).some((word) => officialWords.includes(word)) ||
+      // « Terredeflandre » et « TERRE DE FLANDRE » : mots collés d'un côté.
+      officialWords.some((word) => word.length > 4 && compactName.includes(word)) ||
+      significantWords(name).some((word) => word.length > 4 && compactOfficialName.includes(word))
+    );
+  });
+};

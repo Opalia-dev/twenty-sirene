@@ -1,4 +1,6 @@
-# French Data Gouv API
+# SIRENE pour Twenty
+
+_Enrich French companies in Twenty with official SIRENE data: SIREN/SIRET, legal form, address, workforce and OPCO. No API key required. Documentation in French._
 
 Enrichit vos fiches **Company** avec les données publiques du répertoire officiel des entreprises françaises. Aucune clé d'API, aucun compte, aucun coût.
 
@@ -37,6 +39,12 @@ L'effectif et le chiffre d'affaires alimentent les champs **Employees** et **Ann
 
 L'API ne renvoie que des **codes** INSEE, jamais leurs libellés : la forme juridique s'affiche donc `5599` et non « SA à conseil d'administration ». Le champ **Activité principale** (libellé NAF) reste vide pour la même raison — l'alimenter demanderait d'embarquer la nomenclature NAF de l'INSEE.
 
+## Contrôle du nom
+
+Un SIREN valide peut appartenir à une autre société, par exemple après une erreur de saisie. L'app inscrit donc le nom officiel sur la fiche et coche **Nom à vérifier (SIRENE)** s'il ne ressemble pas au nom saisi. Filtrez vos entreprises sur ce champ pour les retrouver.
+
+La fiche est complétée malgré tout, sauf pour les dirigeants. Un nom commercial très différent du nom officiel peut être signalé à tort.
+
 ## OPCO
 
 L'OPCO est déduit des conventions collectives (IDCC) déclarées pour l'établissement. La table embarquée ne couvre pas toutes les conventions : si aucune n'est reconnue, ou si elles mènent à des OPCO différents, le champ indique « Autre / non identifié ». Vérifiez alors sur [quel-est-mon-opco.francecompetences.fr](https://quel-est-mon-opco.francecompetences.fr).
@@ -45,7 +53,9 @@ Un OPCO déjà renseigné n'est jamais remplacé, sauf si le SIREN de la fiche c
 
 ## Dirigeants
 
-Les dirigeants personnes physiques sont créés dans **People** et rattachés à l'entreprise, avec leur nom, prénom et qualité (`Directeur Général`, `Administrateur`…) en intitulé de poste. Les noms, renvoyés en majuscules par l'API, sont remis en casse de nom propre.
+**Désactivé par défaut.** Activez **Créer les dirigeants dans People** dans les réglages de l'app. Il s'agit de données personnelles : informez-en les personnes concernées, comme pour tout contact ajouté à votre CRM.
+
+Les dirigeants personnes physiques sont alors créés dans **People** et rattachés à l'entreprise, avec leur nom, prénom et qualité (`Directeur Général`, `Administrateur`…) en intitulé de poste. Les noms, renvoyés en majuscules par l'API, sont remis en casse de nom propre.
 
 **Une personne déjà présente dans le CRM n'est jamais recréée.** La recherche d'homonymes porte sur tout le carnet d'adresses, pas seulement sur les contacts de l'entreprise en cours, et compare nom + prénom sans tenir compte de la casse :
 
@@ -57,6 +67,14 @@ Les dirigeants personnes physiques sont créés dans **People** et rattachés à
 Les dirigeants « personne morale » (souvent des commissaires aux comptes) sont ignorés — ce sont des sociétés, pas des contacts. Un plafond de 25 créations par entreprise évite qu'une seule fiche n'inonde le CRM.
 
 L'API ne fournit **ni email ni téléphone**, pour les dirigeants comme pour l'entreprise : ces champs restent à votre charge.
+
+## Confidentialité et permissions
+
+- **Données envoyées** : uniquement le SIREN, le SIRET ou, à défaut, le nom de l'entreprise, à l'API publique ci-dessous. Rien n'est transmis à Opalia, et aucune IA n'est utilisée.
+- **Données reçues** : enregistrées dans votre Twenty, où vous pouvez les modifier ou les supprimer.
+- **Permissions** : lecture et modification de Company et de People. L'app ne peut rien supprimer.
+
+Cette app est développée par Opalia. Elle n'est ni éditée ni approuvée par l'INSEE, la DINUM ou l'État.
 
 ## Source des données
 

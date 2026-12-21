@@ -11,6 +11,18 @@ vi.mock('twenty-client-sdk/rest', () => ({
   },
 }));
 
+const { syncDirigeants } = vi.hoisted(() => ({
+  syncDirigeants: vi.fn(async () => ({
+    created: 1,
+    linked: 0,
+    skipped: 0,
+    ambiguous: [],
+    errors: [],
+  })),
+}));
+
+vi.mock('src/utils/sync-dirigeants', () => ({ syncDirigeants }));
+
 const RESULT = {
   siren: '111111111',
   nom_complet: 'OPALIA',
@@ -29,11 +41,13 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
 
 describe('enrichCompany', () => {
   it('complète par le nom et laisse les dirigeants à la passe suivante', async () => {
+    vi.stubEnv('CREATE_DIRIGEANTS', 'true');
     givenCompany({ name: 'Opalia' });
     expect(await enrichCompany('c', { nameSearch: 'exact' })).toMatchObject({
       matchedBy: 'name',
@@ -94,6 +108,27 @@ describe('enrichCompany', () => {
     givenCompany({ siren: '111111111' });
     patch.mockRejectedValueOnce(Object.assign(new Error('status 400'), { body: { m: 'cause' } }));
     await expect(enrichCompany('c', { nameSearch: 'none' })).rejects.toThrow('cause');
+  });
+
+  it("signale un SIREN qui appartient à une autre société, sans toucher aux dirigeants", async () => {
+    vi.stubEnv('CREATE_DIRIGEANTS', 'true');
+    givenCompany({ name: 'Solocal', siren: '111111111', siret: '11111111100011' });
+    expect(await enrichCompany('c', { nameSearch: 'none' })).toMatchObject({
+      hasNameMismatch: true,
+      dirigeantsCreated: 0,
+    });
+    expect(patch.mock.lastCall?.[1]).toMatchObject({ nomSirene: 'OPALIA', nomAVerifier: true });
+    expect(syncDirigeants).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['true', 1],
+    ['false', 0],
+  ])('ne crée les dirigeants que si le réglage le demande : %s', async (value, calls) => {
+    vi.stubEnv('CREATE_DIRIGEANTS', value);
+    givenCompany({ name: 'Opalia', siren: '111111111', siret: '11111111100011' });
+    await enrichCompany('c', { nameSearch: 'none' });
+    expect(syncDirigeants).toHaveBeenCalledTimes(calls);
   });
 
   it("recalcule l'OPCO quand le SIREN saisi contredit l'ancien SIRET", async () => {
