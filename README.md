@@ -6,6 +6,8 @@ Enrichit vos fiches **Company** avec les données publiques du répertoire offic
 
 **Automatique** — saisissez un **SIREN** (9 chiffres) ou un **SIRET** (14 chiffres) sur une fiche : le reste se complète dans la foulée. Si vous indiquez un SIRET d'établissement, c'est cet établissement qui sert de référence, pas le siège.
 
+**À la création** — une nouvelle entreprise est complétée à partir de son SIREN/SIRET s'il est saisi, sinon de son nom. Dans ce second cas, elle ne l'est que si **une seule** entreprise française active porte exactement ce nom ; en cas d'homonymes, la fiche reste intacte.
+
 **Manuel** — sélectionnez une entreprise, ouvrez le menu de commandes (`⌘K`) et lancez **« Compléter via SIRENE »**. La recherche part de l'identifiant s'il est renseigné, de la dénomination sinon.
 
 Une valeur absente de l'API n'écrase jamais une donnée déjà saisie, et l'adresse n'est renseignée que si elle est vide.
@@ -27,6 +29,12 @@ Une valeur absente de l'API n'écrase jamais une donnée déjà saisie, et l'adr
 L'effectif et le chiffre d'affaires alimentent les champs standard **Employees** et **Annual Revenue**. L'INSEE ne publiant que des tranches, `employees` reçoit la borne basse (code `42` → `1000`, pour « 1 000 à 1 999 salariés »). Ces deux champs, souvent renseignés à la main avec plus de précision, ne sont écrits que s'ils sont vides.
 
 L'API ne renvoie que des **codes** INSEE, jamais leurs libellés : la forme juridique s'affiche donc `5599` et non « SA à conseil d'administration ». Le champ **Activité principale** (libellé NAF) reste vide pour la même raison — l'alimenter demanderait d'embarquer la nomenclature NAF de l'INSEE.
+
+## OPCO
+
+L'OPCO est déduit des conventions collectives (IDCC) déclarées pour l'établissement. La table embarquée ne couvre pas toutes les conventions : si aucune n'est reconnue, ou si elles mènent à des OPCO différents, le champ indique « Autre / non identifié ». Vérifiez alors sur [quel-est-mon-opco.francecompetences.fr](https://quel-est-mon-opco.francecompetences.fr).
+
+Un OPCO déjà renseigné n'est jamais remplacé, sauf si le SIREN de la fiche change.
 
 ## Dirigeants
 

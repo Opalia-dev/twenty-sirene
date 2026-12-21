@@ -3,12 +3,19 @@
  * Gratuite, sans authentification : https://recherche-entreprises.api.gouv.fr
  *
  * Partagé entre la complétion manuelle (route HTTP) et la complétion
- * automatique (événement base de données sur siren/siret).
+ * automatique (événements base de données sur Company).
  */
 
+import { pickExactNameMatch } from 'src/utils/company-name-matching';
 import { effectifCodeToEmployees, eurosToAmountMicros } from 'src/utils/insee-codes';
+import { buildOpcoUpdates } from 'src/utils/opco';
 
 const RECHERCHE_ENTREPRISES_URL = 'https://recherche-entreprises.api.gouv.fr/search';
+
+/** Maximum accepté par l'API : il faut voir les homonymes pour les écarter. */
+const NAME_SEARCH_PAGE_SIZE = 25;
+
+const MAX_ATTEMPTS = 3;
 
 export type CompanyAddress = {
   addressStreet1?: string | null;
@@ -28,6 +35,8 @@ export type CompanyRecord = {
   libelleNaf?: string | null;
   formeJuridique?: string | null;
   dateCreationEntreprise?: string | null;
+  opcoAssocie?: string | null;
+  idccListe?: string | null;
   employees?: number | null;
   annualRevenue?: { amountMicros?: string | null; currencyCode?: string | null } | null;
   address?: CompanyAddress | null;
@@ -55,6 +64,7 @@ type Etablissement = {
   complement_adresse?: string;
   code_postal?: string;
   libelle_commune?: string;
+  liste_idcc?: string[] | null;
 };
 
 /**
@@ -105,6 +115,7 @@ export type SearchResult = {
   date_creation?: string;
   siege?: Etablissement;
   matching_etablissements?: Etablissement[];
+  complements?: { liste_idcc?: string[] | null };
   dirigeants?: Dirigeant[];
   /** Exercices comptables indexés par année : `{ "2024": { ca, resultat_net } }`. */
   finances?: Record<string, { ca?: number | null; resultat_net?: number | null }>;
@@ -150,17 +161,47 @@ export const pickSearchIdentifier = (company: CompanyRecord): string | null => {
   return siren ?? siret;
 };
 
-export const searchCompanies = async (query: string): Promise<SearchResult | null> => {
-  const url = `${RECHERCHE_ENTREPRISES_URL}?q=${encodeURIComponent(query)}&per_page=1`;
-  const response = await fetch(url, { headers: { accept: 'application/json' } });
+/**
+ * L'API limite le débit : un import de fiches en masse déclenche une recherche
+ * par fiche. On réessaie donc les refus temporaires (429 et 5xx).
+ */
+const fetchResults = async (params: Record<string, string>): Promise<SearchResult[]> => {
+  const url = `${RECHERCHE_ENTREPRISES_URL}?${new URLSearchParams(params)}`;
 
-  if (!response.ok) {
-    throw new Error(`Appel API échoué (HTTP ${response.status}).`);
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await fetch(url, { headers: { accept: 'application/json' } });
+
+    if (response.ok) {
+      const data = await response.json();
+
+      return data?.results ?? [];
+    }
+
+    const isTemporary = response.status === 429 || response.status >= 500;
+
+    if (!isTemporary || attempt >= MAX_ATTEMPTS) {
+      throw new Error(`Appel API échoué (HTTP ${response.status}).`);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
   }
+};
 
-  const data = await response.json();
+export const searchCompanies = async (query: string): Promise<SearchResult | null> => {
+  const [result] = await fetchResults({ q: query, per_page: '1' });
 
-  return data?.results?.[0] ?? null;
+  return result ?? null;
+};
+
+/** Recherche automatique par nom : seule une correspondance exacte et unique est retenue. */
+export const searchCompanyByExactName = async (name: string): Promise<SearchResult | null> => {
+  const results = await fetchResults({
+    q: name,
+    per_page: String(NAME_SEARCH_PAGE_SIZE),
+    etat_administratif: 'A',
+  });
+
+  return pickExactNameMatch(name, results);
 };
 
 /**
@@ -173,7 +214,10 @@ export const searchCompanies = async (query: string): Promise<SearchResult | nul
 export const buildCompanyUpdates = (
   result: SearchResult,
   company: CompanyRecord,
-  { preferSiret }: { preferSiret?: string | null } = {},
+  {
+    preferSiret,
+    companyChanged,
+  }: { preferSiret?: string | null; companyChanged?: boolean } = {},
 ): Record<string, unknown> => {
   // Sur une recherche par SIRET, l'établissement visé n'est pas forcément le
   // siège. Hors de ce cas, `matching_etablissements` contient des
@@ -225,6 +269,14 @@ export const buildCompanyUpdates = (
   if (etablissement.siret && etablissement.siret !== company.siret) {
     updates.siret = etablissement.siret;
   }
+
+  // La convention de l'établissement prime ; à défaut, celles de l'entreprise.
+  const idccs = [
+    etablissement.liste_idcc,
+    result.complements?.liste_idcc,
+    result.siege?.liste_idcc,
+  ].find((list) => list && list.length > 0);
+  Object.assign(updates, buildOpcoUpdates(idccs, company, companyChanged));
 
   // Complète l'adresse standard uniquement si elle est vide
   const street = buildStreet(etablissement);
