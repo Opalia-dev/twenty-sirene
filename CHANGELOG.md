@@ -2,6 +2,10 @@
 
 All notable changes to this application are documented in this file.
 
+## 0.5.2
+
+- Correction des liens vers le dépôt GitHub.
+
 ## 0.5.1
 
 - Nouveau logo.

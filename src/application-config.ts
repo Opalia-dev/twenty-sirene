@@ -29,6 +29,6 @@ export default defineApplication({
   author: 'Opalia',
   category: 'Enrichment',
   logo: 'public/logo.svg',
-  issueReportUrl: 'https://github.com/Opalia-dev/twenty-app-siren/issues',
+  issueReportUrl: 'https://github.com/Opalia-dev/twenty-sirene/issues',
   emailSupport: 'contact@opalia.dev',
 });
