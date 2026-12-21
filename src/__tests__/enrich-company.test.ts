@@ -1,0 +1,74 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { enrichCompany } from 'src/utils/enrich-company';
+
+const { get, patch } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
+
+vi.mock('twenty-client-sdk/rest', () => ({
+  RestApiClient: class {
+    get = get;
+    patch = patch;
+  },
+}));
+
+const RESULT = {
+  siren: '111111111',
+  nom_complet: 'OPALIA',
+  siege: { siret: '11111111100011', liste_idcc: ['1486'] },
+};
+
+const givenCompany = (company: Record<string, unknown>) =>
+  get.mockResolvedValue({ data: { company: { id: 'c', ...company } } });
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({ ok: true, json: async () => ({ results: [RESULT] }) })),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe('enrichCompany', () => {
+  it('complète par le nom et laisse les dirigeants à la passe suivante', async () => {
+    givenCompany({ name: 'Opalia' });
+    expect(await enrichCompany('c', { allowNameSearch: true })).toMatchObject({
+      matchedBy: 'name',
+      dirigeantsDeferred: true,
+    });
+    expect(patch.mock.lastCall?.[1]).toMatchObject({
+      siret: '11111111100011',
+      opcoAssocie: 'ATLAS',
+    });
+  });
+
+  it.each([
+    ['recherche par nom non autorisée', { name: 'Opalia' }, false],
+    ['identifiant invalide', { name: 'Opalia', siren: '12' }, true],
+    ['entreprise étrangère', { name: 'Opalia', address: { addressCountry: 'Belgium' } }, true],
+  ])("n'écrit rien : %s", async (_label, company, allowNameSearch) => {
+    givenCompany(company);
+    expect(await enrichCompany('c', { allowNameSearch })).toMatchObject({ success: false });
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it("s'arrête à la seconde passe, sans réécrire SIREN ni SIRET", async () => {
+    givenCompany({ siren: '111111111', siret: '11111111100011', opcoAssocie: 'AKTO' });
+    expect(await enrichCompany('c', { allowNameSearch: false })).toMatchObject({
+      dirigeantsDeferred: false,
+    });
+    const updates = patch.mock.lastCall?.[1];
+    expect(updates).not.toHaveProperty('siren');
+    expect(updates).not.toHaveProperty('siret');
+    expect(updates).not.toHaveProperty('opcoAssocie');
+  });
+
+  it("recalcule l'OPCO quand le SIREN saisi contredit l'ancien SIRET", async () => {
+    givenCompany({ siren: '111111111', siret: '22222222200022', opcoAssocie: 'AKTO' });
+    await enrichCompany('c', { allowNameSearch: false });
+    expect(patch.mock.lastCall?.[1]).toMatchObject({ opcoAssocie: 'ATLAS' });
+  });
+});

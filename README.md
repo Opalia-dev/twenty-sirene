@@ -10,6 +10,13 @@ Enrichit vos fiches **Company** avec les données publiques du répertoire offic
 
 **Manuel** — sélectionnez une entreprise, ouvrez le menu de commandes (`⌘K`) et lancez **« Compléter via SIRENE »**. La recherche part de l'identifiant s'il est renseigné, de la dénomination sinon.
 
+Les deux automatismes sont des workflows Twenty, installés et activés avec l'app :
+
+- « Enrichir une entreprise à sa création »
+- « Compléter une entreprise et son OPCO à la saisie du SIREN/SIRET »
+
+Ils ne sont pas modifiables directement : dupliquez-les pour les adapter.
+
 Une valeur absente de l'API n'écrase jamais une donnée déjà saisie, et l'adresse n'est renseignée que si elle est vide.
 
 ## Champs renseignés sur Company
