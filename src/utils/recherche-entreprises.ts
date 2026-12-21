@@ -252,13 +252,21 @@ export const buildCompanyUpdates = (
   // renseigne souvent à la main, avec plus de précision que la source publique
   // (l'INSEE ne donne qu'une tranche, et le CA est celui du dernier exercice
   // publié). On ne les alimente donc que s'ils sont vides, comme l'adresse.
+  //
+  // `undefined` signifie que le champ n'existe pas dans cet espace : `employees`
+  // n'est plus un champ standard des Twenty récents, et l'écrire ferait échouer
+  // toute la mise à jour (HTTP 400).
   const employees = effectifCodeToEmployees(result.tranche_effectif_salarie);
-  if (employees !== null && (company.employees === null || company.employees === undefined)) {
+  if (employees !== null && company.employees === null) {
     updates.employees = employees;
   }
 
   const amountMicros = eurosToAmountMicros(getLatestChiffreAffaires(result));
-  if (amountMicros !== null && !company.annualRevenue?.amountMicros) {
+  if (
+    amountMicros !== null &&
+    company.annualRevenue !== undefined &&
+    !company.annualRevenue?.amountMicros
+  ) {
     updates.annualRevenue = { amountMicros, currencyCode: 'EUR' };
   }
 

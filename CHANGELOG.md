@@ -2,6 +2,11 @@
 
 All notable changes to this application are documented in this file.
 
+## 0.3.1
+
+- Les champs absents de l'espace de travail (`employees` sur les Twenty récents) ne sont plus écrits : ils faisaient échouer toute la mise à jour.
+- Les erreurs d'écriture affichent la réponse de Twenty et les champs concernés.
+
 ## 0.3.0
 
 - Les automatisations sont livrées sous forme de workflows visibles dans Twenty, avec leur historique d'exécutions. Elles remplacent les déclencheurs internes.

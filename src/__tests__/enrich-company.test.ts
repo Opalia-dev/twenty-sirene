@@ -66,6 +66,36 @@ describe('enrichCompany', () => {
     expect(updates).not.toHaveProperty('opcoAssocie');
   });
 
+  it("n'écrit pas les champs absents de l'espace de travail", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          results: [{ ...RESULT, tranche_effectif_salarie: '11', finances: { '2024': { ca: 1000 } } }],
+        }),
+      })),
+    );
+
+    givenCompany({ siren: '111111111' });
+    await enrichCompany('c', { allowNameSearch: false });
+    expect(patch.mock.lastCall?.[1]).not.toHaveProperty('employees');
+    expect(patch.mock.lastCall?.[1]).not.toHaveProperty('annualRevenue');
+
+    givenCompany({ siren: '111111111', employees: null, annualRevenue: null });
+    await enrichCompany('c', { allowNameSearch: false });
+    expect(patch.mock.lastCall?.[1]).toMatchObject({
+      employees: 10,
+      annualRevenue: { amountMicros: '1000000000' },
+    });
+  });
+
+  it("remonte la réponse de Twenty quand l'écriture échoue", async () => {
+    givenCompany({ siren: '111111111' });
+    patch.mockRejectedValueOnce(Object.assign(new Error('status 400'), { body: { m: 'cause' } }));
+    await expect(enrichCompany('c', { allowNameSearch: false })).rejects.toThrow('cause');
+  });
+
   it("recalcule l'OPCO quand le SIREN saisi contredit l'ancien SIRET", async () => {
     givenCompany({ siren: '111111111', siret: '22222222200022', opcoAssocie: 'AKTO' });
     await enrichCompany('c', { allowNameSearch: false });

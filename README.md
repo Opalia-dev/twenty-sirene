@@ -33,7 +33,7 @@ Une valeur absente de l'API n'écrase jamais une donnée déjà saisie, et l'adr
 | Adresse du siège        | `siege` — si le champ est vide          |
 | Dernière synchro SIRENE | horodatage local                        |
 
-L'effectif et le chiffre d'affaires alimentent les champs standard **Employees** et **Annual Revenue**. L'INSEE ne publiant que des tranches, `employees` reçoit la borne basse (code `42` → `1000`, pour « 1 000 à 1 999 salariés »). Ces deux champs, souvent renseignés à la main avec plus de précision, ne sont écrits que s'ils sont vides.
+L'effectif et le chiffre d'affaires alimentent les champs **Employees** et **Annual Revenue**, s'ils existent dans l'espace de travail (**Employees** n'est plus créé par défaut par les Twenty récents). L'INSEE ne publiant que des tranches, `employees` reçoit la borne basse (code `42` → `1000`, pour « 1 000 à 1 999 salariés »). Ces deux champs, souvent renseignés à la main avec plus de précision, ne sont écrits que s'ils sont vides.
 
 L'API ne renvoie que des **codes** INSEE, jamais leurs libellés : la forme juridique s'affiche donc `5599` et non « SA à conseil d'administration ». Le champ **Activité principale** (libellé NAF) reste vide pour la même raison — l'alimenter demanderait d'embarquer la nomenclature NAF de l'INSEE.
 
