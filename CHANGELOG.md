@@ -2,6 +2,14 @@
 
 All notable changes to this application are documented in this file.
 
+## 0.5.0
+
+- L'app s'appelle désormais « SIRENE pour Twenty ».
+- **Changement de comportement** : les dirigeants ne sont plus créés par défaut. Activez « Créer les dirigeants dans People » dans les réglages de l'app pour les retrouver.
+- Nouveaux champs « Nom officiel (SIRENE) » et « Nom à vérifier (SIRENE) », pour repérer un SIREN qui appartient à une autre société.
+- Permissions réduites à Company et People, sans suppression.
+- Ajout de la licence MIT.
+
 ## 0.4.0
 
 - « Compléter via SIRENE » traite plusieurs entreprises sélectionnées, une par une, avec progression, arrêt et liste des échecs.

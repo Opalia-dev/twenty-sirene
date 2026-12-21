@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { normalizeCompanyName, pickExactNameMatch } from 'src/utils/company-name-matching';
+import {
+  isLikelySameName,
+  normalizeCompanyName,
+  pickExactNameMatch,
+} from 'src/utils/company-name-matching';
 import { buildOpcoUpdates, resolveOpco } from 'src/utils/opco';
 import { buildCompanyUpdates, searchCompanyByExactName } from 'src/utils/recherche-entreprises';
 
@@ -27,6 +31,18 @@ describe('correspondance par nom', () => {
       pickExactNameMatch('Opalia', [{ nom_complet: 'OPALIA' }, { nom_complet: 'OPALIA SARL' }]),
     ).toBeNull();
     expect(pickExactNameMatch('  ', [{ nom_complet: '' }])).toBeNull();
+  });
+});
+
+describe('contrôle du nom', () => {
+  it.each([
+    ['Terredeflandretourisme', 'OFFICE DE TOURISME TERRE DE FLANDRE', true],
+    ['JLM', 'JLM MENUISERIE', true],
+    ['Croix-Rouge française', 'CROIX ROUGE FRANCAISE (CRF)', true],
+    ['Solocal', 'OVH', false],
+    ['QSE Nord Formation', 'NORD FORMATION SERVICES', false],
+  ])('%s / %s : %s', (name, officialName, expected) => {
+    expect(isLikelySameName(name, [officialName])).toBe(expected);
   });
 });
 

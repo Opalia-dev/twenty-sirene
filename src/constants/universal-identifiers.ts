@@ -1,4 +1,4 @@
-export const APP_DISPLAY_NAME = 'French Data Gouv API';
+export const APP_DISPLAY_NAME = 'SIRENE pour Twenty';
 export const APP_DESCRIPTION =
   "Enrichissement des fiches Company à partir des données publiques de l'État français (API Recherche d'Entreprises — DINUM / Etalab).";
 export const APPLICATION_UNIVERSAL_IDENTIFIER = '4f717962-0f10-48f5-b25e-2d906aa50a3c';
@@ -19,6 +19,14 @@ export const COMPANY_OPCO_FIELD_UNIVERSAL_IDENTIFIER = 'd69f7ae7-a9f3-468f-9fd9-
 export const COMPANY_IDCC_FIELD_UNIVERSAL_IDENTIFIER = 'ce35f63d-a26d-4a55-a366-e3dafebb4a5d';
 export const COMPANY_OPCO_SYNCED_AT_FIELD_UNIVERSAL_IDENTIFIER =
   '8fe63a8a-d598-4871-adb8-428831c36f2a';
+
+export const COMPANY_NOM_SIRENE_FIELD_UNIVERSAL_IDENTIFIER = '6a0d87aa-9e77-43a7-97ab-493426f21c58';
+export const COMPANY_NOM_A_VERIFIER_FIELD_UNIVERSAL_IDENTIFIER =
+  'dad781ca-2a45-4ca4-91be-776328d344d2';
+
+// --- Réglages de l'app ---
+export const CREATE_DIRIGEANTS_VARIABLE_UNIVERSAL_IDENTIFIER =
+  '19db902c-140a-4461-9666-1f7a9a187c28';
 
 // --- Enrichissement à la création d'une entreprise ---
 export const ENRICH_CREATED_COMPANY_LOGIC_FUNCTION_UNIVERSAL_IDENTIFIER =

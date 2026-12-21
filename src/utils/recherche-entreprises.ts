@@ -65,6 +65,8 @@ type Etablissement = {
   code_postal?: string;
   libelle_commune?: string;
   liste_idcc?: string[] | null;
+  nom_commercial?: string | null;
+  liste_enseignes?: string[] | null;
 };
 
 /**
@@ -109,6 +111,7 @@ export type SearchResult = {
   siren?: string;
   nom_complet?: string;
   nom_raison_sociale?: string;
+  sigle?: string | null;
   activite_principale?: string;
   nature_juridique?: string;
   tranche_effectif_salarie?: string;
@@ -313,6 +316,17 @@ export const buildCompanyUpdates = (
  */
 export const willTriggerFollowUpPass = (updates: Record<string, unknown>): boolean =>
   'siren' in updates || 'siret' in updates;
+
+/** Tous les noms sous lesquels l'entreprise est connue du répertoire. */
+export const getOfficialNames = (result: SearchResult): (string | null | undefined)[] => [
+  result.nom_complet,
+  result.nom_raison_sociale,
+  result.sigle,
+  ...[result.siege, ...(result.matching_etablissements ?? [])].flatMap((etablissement) => [
+    etablissement?.nom_commercial,
+    ...(etablissement?.liste_enseignes ?? []),
+  ]),
+];
 
 export const getMatchedName = (result: SearchResult, company: CompanyRecord): string =>
   result.nom_complet ?? result.nom_raison_sociale ?? company.name ?? '';

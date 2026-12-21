@@ -10,7 +10,7 @@ describe('completeCompanies', () => {
       .fn()
       .mockResolvedValueOnce({ success: false, reason: 'introuvable' })
       .mockRejectedValueOnce(new Error('réseau'))
-      .mockResolvedValueOnce({ success: true });
+      .mockResolvedValueOnce({ success: true, hasNameMismatch: true, matchedName: 'OVH' });
 
     expect(await completeCompanies(['a', 'b', 'c'], { ...options, complete })).toEqual({
       succeeded: 1,
@@ -18,6 +18,7 @@ describe('completeCompanies', () => {
         { companyId: 'a', reason: 'introuvable' },
         { companyId: 'b', reason: 'réseau' },
       ],
+      warnings: [{ companyId: 'c', reason: 'Nom à vérifier : OVH' }],
     });
   });
 
