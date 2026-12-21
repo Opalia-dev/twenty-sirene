@@ -75,7 +75,15 @@ export const enrichCompany = async (
     companyChanged: hasChangedCompany(company),
   });
 
-  await client.patch(`/rest/companies/${companyId}`, updates);
+  try {
+    await client.patch(`/rest/companies/${companyId}`, updates);
+  } catch (error) {
+    // Le message du client ne donne que le code HTTP : la cause est dans `body`.
+    const { message, body } = error as Error & { body?: unknown };
+    throw new Error(
+      `${message} | champs : ${Object.keys(updates).join(', ')} | réponse : ${JSON.stringify(body)}`,
+    );
+  }
 
   const dirigeants = willTriggerFollowUpPass(updates)
     ? null
